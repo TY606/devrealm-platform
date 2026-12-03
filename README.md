@@ -20,6 +20,7 @@ devrealm-platform/
 ├── seed.sql                # 演示示例数据导入脚本（建表后执行）
 ├── migration_v2.sql         # 二期迁移：评论/任务/消息/分享/审计表、RLS、管理员函数与注册自动建档触发器
 ├── migration_v3.sql         # 三期迁移：工作台项目表 projects、profiles 头像字段与对应 RLS
+├── migration_v4.sql         # 四期迁移：管理员账号模型、后台内容管理 RLS 收紧、成员角色/状态管理
 └── desktop/                 # Electron 桌面套壳骨架（主进程 + 打包配置），加载上级 index.html
 ```
 
@@ -54,13 +55,13 @@ npx serve .
 
 ## 接入 Supabase
 
-1. 在 Supabase 新建项目，打开 SQL Editor，先执行 `schema.sql` 完成基础建表；再依次执行 `migration_v2.sql`、`migration_v3.sql` 补齐各期表与策略；需要演示数据时最后执行 `seed.sql` 灌入示例数据。
+1. 在 Supabase 新建项目，打开 SQL Editor，先执行 `schema.sql` 完成基础建表；再依次执行 `migration_v2.sql`、`migration_v3.sql`、`migration_v4.sql` 补齐各期表与策略；需要演示数据时最后执行 `seed.sql` 灌入示例数据。
 2. 在 `index.html` 的 `SUPABASE_CONFIG` 中填入项目 URL 与 `anonKey`：
    ```js
    const SUPABASE_CONFIG = { url: 'https://<project>.supabase.co', anonKey: '<anon-key>' };
    ```
 3. 前端已内置远程加载逻辑：填好配置后会自动从 `games / resources / channels / logs / posts / profiles / comments / tasks / messages / shares / audit_logs` 拉取数据；任一环节失败或留空配置时，自动回退到页面内置的本地示例数据，离线双击也能打开。
-4. 登录鉴权：在 Supabase Authentication 中创建演示账号，并在 `profiles` 表用 `auth_id` 列把账号绑定到对应成员档案；RLS 策略对所有人开放只读，发帖 / 评论 / 任务 / 消息 / 分享等写操作仅对 `authenticated` 角色放行，内容管理（增删改）仅 `admin` 角色放行。`service_role` 密钥仅限服务端使用，不得写入前端。
+4. 登录鉴权：在 Supabase Authentication 中创建演示账号，并在 `profiles` 表用 `auth_id` 列把账号绑定到对应成员档案；RLS 策略对所有人开放只读，发帖 / 评论 / 任务 / 消息 / 分享等写操作仅对 `authenticated` 角色放行，内容管理（增删改）仅 `admin` 角色放行；管理员是 `profiles` 表中 `role = 'admin'` 的注册账号，新注册账号默认 `dev`，提权只能在后台 SQL 完成，前端不提供自助提权入口。`service_role` 密钥仅限服务端使用，不得写入前端。
 5. 自助注册：新用户在登录页切换到注册表单即可创建账号；`migration_v2.sql` 中的 `handle_new_user` 触发器会在注册成功后自动为其插入一条 `role = dev` 的普通开发者档案（邮箱冲突时不重复建档）。若项目开启了邮箱确认，新用户需先点击邮件确认链接再登录。
 
 ## 演示账号

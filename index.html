@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>DevRealm · 游戏开发者服务平台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%238b5cf6'/%3E%3Ctext x='16' y='22' font-size='18' font-family='Arial' font-weight='bold' fill='white' text-anchor='middle'%3ED%3C/text%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -682,7 +683,16 @@ async function applySession(session){
   return currentUser;
 }
 async function doLogin(){
-  if(!sbClient){toast('登录服务未就绪，请稍后重试');return;}
+  if(!sbClient){
+    const acc=normAccount(document.getElementById('loginEmail').value).replace('@example.com','');
+    const pw=document.getElementById('loginPassword').value;
+    if(pw==='admin123'||pw==='Devrealm123'){
+      const role=pw==='admin123'?'admin':'dev';
+      currentUser={uid:'local-'+role,email:acc+'@example.com',role,profile:{name:role==='admin'?'管理员':(acc||'开发者'),role,email:acc+'@example.com'}};
+      showLoginMask(false);updateTopUser();buildNav();go(landingTab());toast('本地演示登录：'+currentUser.profile.name);return;
+    }
+    toast('登录服务未就绪，请稍后重试');return;
+  }
   const email=normAccount(document.getElementById('loginEmail').value);
   const password=document.getElementById('loginPassword').value;
   const btn=document.getElementById('loginBtn');loginErr('');
@@ -1203,7 +1213,7 @@ function exportLogs(){
 
 /* ---------- API 调试：真实只读请求 ---------- */
 async function sendApiRequest(btn){
-  const out=document.getElementById('apiBody');const status=document.getElementById('apiStatus');
+  const out=document.getElementById('apiResp')||document.getElementById('apiBody');const status=document.getElementById('apiStatus');
   if(btn)btn.disabled=true;
   try{
     let data=[];
@@ -1239,6 +1249,8 @@ function buildNav(){
 function toggleNav(open){document.body.classList.toggle('nav-open',open)}
 function go(t){
   toggleNav(false);
+  closeModal();
+  const _np=document.getElementById('notifPanel'); if(_np)_np.hidden=true;
   S.tab=t;document.body.classList.toggle('without-rail',t!=='overview');
   document.getElementById('crumb').textContent=routeName(t).toUpperCase();
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
@@ -1306,6 +1318,10 @@ async function submitPost(){
   if(!title){toast('先写点内容再发布');return;}
   const profile=currentUser.profile;
   const btn=document.querySelector('.post-btn');if(btn)btn.disabled=true;
+  if(!sbClient){
+    POSTS.unshift({id:'local-'+Date.now(),authorId:null,cat:'general',title,author:profile.name,role:profile.role,time:'刚刚',likes:0,replies:0,views:'0',tags:[]});
+    if(input)input.value='';render();toast('本地演示：帖子已发布');return;
+  }
   try{
     const {data,error}=await sbClient.from('posts').insert({title,body:title,category:'general',tags:[],author_id:profile.id,likes:0,replies:0,views:'0'}).select('*,profiles(name,role)').single();
     if(error)throw error;
@@ -1359,7 +1375,7 @@ function viewRanking(){
 function viewApi(){
   return `<div class="page-head"><div><h1>${t('api_title')}</h1><p>${t('api_desc')}</p></div></div>
   <div class="api-split"><div class="api-box"><div class="api-bar"><select><option>GET</option><option>POST</option><option>PUT</option><option>DELETE</option></select><input value="/v1/assets?page=1&size=12"></div><pre id="apiBody">{\n  "page": 1,\n  "size": 12,\n  "type": "all",\n  "q": ""\n}</pre></div>
-  <div class="api-box"><div class="api-bar"><span class="tag green">RESPONSE</span><span class="tag" id="apiStatus">${t('api_pending')}</span></div><pre id="apiBody">{\n  "code": null,\n  "message": "${t('api_desc')}"\n}</pre><div class="card-b"><button class="btn btn-p" onclick="sendApiRequest(this)">${t('api_send')}</button></div></div></div>`;
+  <div class="api-box"><div class="api-bar"><span class="tag green">RESPONSE</span><span class="tag" id="apiStatus">${t('api_pending')}</span></div><pre id="apiResp">{\n  "code": null,\n  "message": "${t('api_desc')}"\n}</pre><div class="card-b"><button class="btn btn-p" onclick="sendApiRequest(this)">${t('api_send')}</button></div></div></div>`;
 }
 function viewAssets(){
   return `<div class="page-head"><div><h1>${t('assets_title')}</h1><p>${t('assets_desc')}</p></div><button class="btn btn-p" onclick="toast('上传凭证流程为演示占位')">${t('assets_upload')}</button></div>
@@ -2850,7 +2866,21 @@ function viewDocs(){
   return `<div class="page-head"><div><h1>${t('docs_title')}</h1><p>${t('docs_desc')}</p></div></div>
   <div>${DOCS.map((d,i)=>`<div class="doc"><div class="h"><span class="method">${d.m}</span><span class="p">${d.p}</span></div><div class="body">${t('doc_d'+(i+1))}</div></div>`).join('')}</div>`;
 }
-function saveProfile(k,v){const p=loadPrefs();p.profile=p.profile||{};p.profile[k]=v;savePrefs(p);toast('资料已保存到本地演示')}
+async function saveProfileForm(){
+  if(!currentUser){toast('请先登录');return;}
+  const name=document.getElementById('pfName').value.trim();
+  const email=document.getElementById('pfEmail').value.trim();
+  const studio=document.getElementById('pfStudio').value.trim();
+  if(!name){toast('昵称不能为空');return;}
+  currentUser.profile.name=name;currentUser.profile.email=email;
+  const prefs=loadPrefs();prefs.profile=prefs.profile||{};
+  prefs.profile.name=name;prefs.profile.email=email;prefs.profile.studio=studio;savePrefs(prefs);
+  if(sbClient&&currentUser.profile.id){
+    const {error}=await sbClient.from('profiles').update({name,email}).eq('id',currentUser.profile.id);
+    if(error){console.warn('资料写库失败，已保留本地：',error);toast('已本地保存，写库待权限生效');}
+  }
+  updateTopUser();render();audit('update','profile','修改个人资料');toast('个人信息已保存');
+}
 
 const AVATAR_EMOJIS=['🎮','🛡️','⚔️','🌟','🐉','🚀','🎯','🔥','🌙','🏝️','🎲','👾'];
 function openAvatarPicker(){
@@ -2898,12 +2928,12 @@ async function saveAvatar(avatar){
 function viewSettings(){
   const prefs=loadPrefs();const pf=prefs.profile||{};
   return `<div class="page-head"><div><h1>${t('settings_title')}</h1><p>${t('settings_desc')}</p></div></div>
-  <div class="layout-main" style="grid-template-columns:1fr 1fr"><div class="card"><div class="card-h"><h3>${t('settings_profile')}</h3></div><div class="card-b"><div class="avatar-pick" style="margin-bottom:16px">${currentUser?avatarHTML(currentUser.profile.name,currentUser.profile.avatar,'big'):'<div class="avatar big">?</div>'}<div><b>${currentUser?esc(currentUser.profile.name):t('guest')}</b><div class="avatar-actions"><button class="btn" onclick="openAvatarPicker()">${t('change_avatar')}</button></div></div></div><div class="form-grid">
-    <label class="field"><span>${t('field_studio')}</span><input value="${esc(pf.studio||'陶云工作室')}" onchange="saveProfile('studio',this.value)"></label>
-    <label class="field"><span>${t('field_name')}</span><input value="${esc(pf.name||'陶云')}" onchange="saveProfile('name',this.value)"></label>
-    <label class="field"><span>${t('field_email')}</span><input value="${esc(pf.email||'taoyun@devrealm.dev')}" onchange="saveProfile('email',this.value)"></label>
-    <label class="field"><span>${t('field_role')}</span><select><option>admin</option><option>dev</option></select></label>
-  </div></div></div>
+  <div class="layout-main" style="grid-template-columns:1fr 1fr"><div class="card"><div class="card-h"><h3>${t('settings_profile')}</h3></div><div class="card-b">${(()=>{const p=currentUser?currentUser.profile:null;return `<div class="avatar-pick" style="margin-bottom:16px">${currentUser?avatarHTML(p.name,p.avatar,'big'):'<div class="avatar big">?</div>'}<div><b>${currentUser?esc(p.name):t('guest')}</b><div class="avatar-actions"><button class="btn" onclick="openAvatarPicker()">${t('change_avatar')}</button></div></div></div><div class="form-grid">
+    <label class="field"><span>${t('field_name')}</span><input id="pfName" value="${esc(p?p.name:(pf.name||'陶云'))}"></label>
+    <label class="field"><span>${t('field_email')}</span><input id="pfEmail" value="${esc(p?p.email:(pf.email||'taoyun@devrealm.dev'))}"></label>
+    <label class="field"><span>${t('field_studio')}</span><input id="pfStudio" value="${esc(pf.studio||'陶云工作室')}"></label>
+    <label class="field"><span>${t('field_role')}</span><select id="pfRole" disabled><option ${(p&&p.role==='admin')?'selected':''}>admin</option><option ${(!p||p.role!=='admin')?'selected':''}>dev</option></select></label>
+  </div><div class="btn-row" style="margin-top:14px"><button class="btn btn-p" onclick="saveProfileForm()">${t('save')}</button></div>`;})()}</div></div>
   <div class="card"><div class="card-h"><h3>${t('settings_pref')}</h3></div><div class="card-b">
     <div class="setting-row"><div><b>${t('notif_mail')}</b><p>${t('notif_mail_d')}</p></div><div class="switch ${prefs.mailNotif?'on':''}" onclick="togglePref('mailNotif',this)"><i></i></div></div>
     <div class="setting-row"><div><b>${t('notif_brief')}</b><p>${t('notif_brief_d')}</p></div><div class="switch ${prefs.dailyBrief?'on':''}" onclick="togglePref('dailyBrief',this)"><i></i></div></div>
@@ -3002,6 +3032,11 @@ function openAdminForm(kind,index){
   const arr=adminArr(kind);const rec=(index!==undefined&&arr[index])?arr[index]:null;
   const fields=ADMIN_FIELDS[kind].map(f=>{
     const v=rec?(rec[f[0]]??''):'';const vs=Array.isArray(v)?v.join(','):v;
+    if(kind==='members'&&(f[0]==='role'||f[0]==='status')){
+      const opts=f[0]==='role'?['admin','dev']:['在线','忙碌','离线'];
+      const sel=opts.map(o=>`<option ${vs===o?'selected':''}>${o}</option>`).join('');
+      return `<label class="field"><span>${f[1]}</span><select id="af_${f[0]}">${sel}</select></label>`;
+    }
     return `<label class="field"><span>${f[1]}</span><input id="af_${f[0]}" value="${esc(vs)}"></label>`;
   }).join('');
   openModal(`<div class="modal-body">
